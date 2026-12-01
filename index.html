@@ -6,8 +6,9 @@
 
 <title>テスト置き場</title>
 
-<style>
+<meta name="description" content="IRIAM（イリアム）配信者向けのスマホ対応ツール集。全ギフト画像、ギフト耐久ツール、ガチャツール、パネル開けツールなど配信を便利にする無料ブラウザツールを公開しています。">
 
+<style>
 body{
     font-family:sans-serif;
     background:#f5f5f5;
@@ -45,7 +46,6 @@ a.button{
     text-decoration:none;
     border-radius:6px;
     font-weight:600;
-    transition:.2s;
 }
 
 a.button:hover{
@@ -87,7 +87,30 @@ a.button:hover{
     margin-top:10px;
     color:#555;
 }
+    /* Xアイコンのサイズを固定 */
+.x-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0 !important;
+    box-sizing: border-box;
+    flex-shrink: 0;
+}
 
+.x-button svg {
+    display: block;
+    width: 16px !important;
+    height: 16px !important;
+    min-width: 16px;
+    min-height: 16px;
+    max-width: 16px;
+    max-height: 16px;
+    flex-shrink: 0;
+}
 </style>
 </head>
 
@@ -95,39 +118,59 @@ a.button:hover{
 
 <div class="container">
 
-    <h1>テスト置き場</h1>
+    <h1>てすと</h1>
 
-  
+    <p class="subtext">
+        IRIAM（イリアム）配信者向けのツール集<br>
+        スマホで使える配信支援ツールを公開しています
     </p>
 
-    <a class="button" href="gift/">IRIAMギフト耐久支援ツール</a>
+    <a class="button" href="gift/">IRIAM全ギフト管理ツール</a>
     <a class="button" href="gachamatome/">ガチャツール集</a>
+    <a class="button" href="counter/">嫁こな、ちょっと待った管理ツール</a>
     <a class="button" href="paneaketool/">パネル開けツール集</a>
     <a class="button" href="bgmzuizui/">BGM & 跳ねタイマー</a>
     <a class="button" href="charagobi/">キャラ、語尾ランダム生成</a>
-    <a class="button" href="counter/">カウンター</a>
     <a class="button" href="kuji/">くじ引きツール</a>
 
   <div class="rules-area">
 
     <div class="rules">
 
-        <h2>使用時のルール</h2>
+        <h2>「ご利用にあたって」</h2>
 
         <ul>
             <li>各ツールの利用方法や注意事項は必ず読んでから利用してください。</li>
-
             <li>当サイトが権利を有さない画像等は、権利元の規約に従ってください。</li>
-
-            <li>各種ツールは営利・非営利を問わず利用可能ですが、モラルに反する行為やマナーの欠如が確認された際は予告なく閉鎖、またはアクセス制限を行うことがあります。</li>
-
-            <li>ツール使用時の報告やポストの義務はありませんが、不慣れな新人さんや企画進行に困っている人に届くように協力してくれると嬉しいです。</li>
+            <li>ツールの使用によって発生したトラブルや損害について、当サイトでは責任を負いかねます。</li>
+            <li>各種ツールは予告なく仕様変更、修正、公開停止を行う場合があります。</li>
+            <li>ツールによっては使用端末のブラウザ内にデータを保存するものがあります。ブラウザのデータ削除や端末変更等によって企画の進捗状況が失われる場合があります。</li>
+            <li>各種ツールは、営利・非営利を問わず自由にご利用いただけます。ただし、法令に違反する行為や、他の利用者に迷惑をかける行為、不正な目的での利用が確認された場合は、ツールの利用停止やアクセス制限、公開停止などの対応を行うことがあります。また、悪質な行為や重大な問題が確認された場合には、必要に応じて関係者への法的措置を検討することがあります。</li>
+            <li>最後に、ツール使用時の報告やポストを義務付けるものではありませんが、利用者の皆さんには、可能な範囲でツールの紹介や共有にご協力をお願いします。不慣れな新人さんや企画の進行に困っている人にも情報が届くよう、利用者一人ひとりのご協力をお願いいたします。</li>
         </ul>
 
     </div>
 
     <div class="signature">
         おんろぼ
+    </div>
+
+
+    <div class="contact">
+        更新情報や欲しい機能のご相談はXまでお気軽にどうぞ
+
+        <a class="x-button"
+           href="https://x.com/onrobo1"
+           target="_blank"
+           rel="noopener noreferrer"
+           aria-label="X">
+
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor"
+                    d="M18.901 1.153h3.68l-8.04 9.19L24 22.847h-7.406l-5.8-7.584-6.639 7.584H.474l8.6-9.83L0 1.153h7.594l5.243 6.932L18.901 1.153z"/>
+            </svg>
+
+        </a>
     </div>
 
 </div>
