@@ -150,8 +150,9 @@ a.button:hover{
 /* 確率目安表専用モーダル */
 .imageModalContent{
     background:white;
+    width:100%;
     max-width:900px;
-    width:95%;
+    box-sizing:border-box;
     margin:auto;
     border-radius:10px;
     display:flex;
@@ -240,45 +241,6 @@ const modal = document.getElementById("helpModal");
 const modalText = document.getElementById("modalText");
 const closeBtn = document.getElementById("closeModal");
 
-async function openHelp(type){
-
-    const res = await fetch("help.json");
-    const data = await res.json();
-
-    modalText.innerHTML="";
-
-    data[type].forEach(text=>{
-        const p=document.createElement("p");
-        p.textContent=text;
-        modalText.appendChild(p);
-    });
-
-    modal.style.display="block";
-}
-
-document.getElementById("helpNew").onclick=()=>{
-    openHelp("newgacha");
-}
-
-document.getElementById("helpGacha").onclick=()=>{
-    openHelp("gacha");
-}
-
-closeBtn.onclick=()=>{
-    modal.style.display="none";
-}
-
-window.onclick = (e) => {
-
-    if(e.target == modal){
-        modal.style.display = "none";
-    }
-
-    if(e.target == probabilityModal){
-        probabilityModal.style.display = "none";
-    }
-
-};
 const probabilityModal =
     document.getElementById("probabilityModal");
 
@@ -288,15 +250,60 @@ const probabilityButton =
 const closeProbability =
     document.getElementById("closeProbability");
 
+// 操作説明を開く
+async function openHelp(type){
+
+    const res = await fetch("help.json");
+    const data = await res.json();
+
+    modalText.innerHTML = "";
+
+    data[type].forEach(text=>{
+        const p = document.createElement("p");
+        p.textContent = text;
+        modalText.appendChild(p);
+    });
+
+    modal.style.display = "block";
+}
+
+// 新ガチャ操作説明
+document.getElementById("helpNew").onclick = ()=>{
+    openHelp("newgacha");
+};
+
+// 旧ガチャ操作説明
+document.getElementById("helpGacha").onclick = ()=>{
+    openHelp("gacha");
+};
+
+// 操作説明を閉じる
+closeBtn.onclick = ()=>{
+    modal.style.display = "none";
+};
+
 // 確率目安表を開く
-probabilityButton.onclick = (e) => {
+probabilityButton.onclick = (e)=>{
     e.preventDefault();
     probabilityModal.style.display = "block";
 };
 
-// 閉じるボタン
-closeProbability.onclick = () => {
+// 確率目安表を閉じる
+closeProbability.onclick = ()=>{
     probabilityModal.style.display = "none";
+};
+
+// 背景クリックで閉じる
+window.onclick = (e)=>{
+
+    if(e.target === modal){
+        modal.style.display = "none";
+    }
+
+    if(e.target === probabilityModal){
+        probabilityModal.style.display = "none";
+    }
+
 };
 </script>
 
