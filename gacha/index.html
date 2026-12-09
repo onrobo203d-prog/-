@@ -307,7 +307,16 @@ const PRIZE_DB_NAME = "onroboPrizeDB";
 const PRIZE_DB_VERSION = 1;
 const PRIZE_STORE_NAME = "prizeFiles";
 const ZIP_LIMIT = 50 * 1024 * 1024;
+// ZIP生成・ダウンロード管理
+let pendingZipUrl = null;
+let prizeDownloadRenderToken = 0;
 
+function clearPendingZipDownload(){
+  if(pendingZipUrl){
+    URL.revokeObjectURL(pendingZipUrl);
+    pendingZipUrl=null;
+  }
+}
 let prizeDBPromise = null;
 
 function openPrizeDB(){
@@ -674,12 +683,22 @@ function addPlayer(){
 
 
 function updatePlayerUI(){
-  const select=$("playerSelect");const old=select.value;select.innerHTML="";
-  players.forEach(p=>{const o=document.createElement("option");o.value=p;o.textContent=p;select.appendChild(o);});
-  if(players.includes(old))select.value=old;
-  updatePityDisplay();
-}
+  const select=$("playerSelect");
+  const old=select.value;
+  select.innerHTML="";
 
+  players.forEach(p=>{
+    const o=document.createElement("option");
+    o.value=p;
+    o.textContent=p;
+    select.appendChild(o);
+  });
+
+  if(players.includes(old))select.value=old;
+
+  updatePityDisplay();
+  updateDownloadPlayerOptions();
+}
 
 function updatePityDisplay(){
   const p=$("playerSelect").value;
@@ -853,6 +872,11 @@ async function renderPrizeDownload(){
 
   if(!output||!select) return;
 
+  const renderToken=++prizeDownloadRenderToken;
+
+  // 前回生成した一時ファイルを破棄
+  clearPendingZipDownload();
+
   const player=select.value;
   output.innerHTML="";
 
@@ -895,6 +919,9 @@ async function renderPrizeDownload(){
       console.error(error);
     }
 
+    // 別のリスナーに切り替わっていたら中止
+    if(renderToken!==prizeDownloadRenderToken) return;
+
     if(!record){
       missing.push(item.name+"（ファイル未登録）");
       continue;
@@ -915,6 +942,7 @@ async function renderPrizeDownload(){
     row.textContent=
       entry.name+" ／ "+formatFileSize(entry.size)+
       " ／ 獲得"+entry.count+"回";
+
     list.appendChild(row);
   });
 
@@ -925,9 +953,181 @@ async function renderPrizeDownload(){
     warning.className="downloadMissing";
     warning.textContent=
       "ファイルが見つからない景品："+missing.join("、");
+
     output.appendChild(warning);
   }
 
+  if(!entries.length){
+    const message=document.createElement("p");
+    message.textContent="ダウンロードできるファイルがありません。";
+    output.appendChild(message);
+    return;
+  }
+
+  // ZIPサイズごとに分割
+  const batches=[];
+  let batch=[];
+  let size=0;
+
+  entries.forEach(entry=>{
+    if(batch.length&&size+entry.size>ZIP_LIMIT){
+      batches.push(batch);
+      batch=[];
+      size=0;
+    }
+
+    batch.push(entry);
+    size+=entry.size;
+
+    // 50MiBを超える単独ファイルは単独ZIPにする
+    if(entry.size>ZIP_LIMIT){
+      batches.push(batch);
+      batch=[];
+      size=0;
+    }
+  });
+
+  if(batch.length) batches.push(batch);
+
+  const batchTitle=document.createElement("h3");
+  batchTitle.textContent="ZIPダウンロード";
+  output.appendChild(batchTitle);
+
+  batches.forEach((group,index)=>{
+    const area=document.createElement("div");
+
+    const button=document.createElement("button");
+    button.className="downloadButton";
+
+    const groupSize=group.reduce((sum,x)=>sum+x.size,0);
+
+    button.textContent=
+      "ZIP "+(index+1)+" を生成（"+
+      formatFileSize(groupSize)+"）";
+
+    button.onclick=async()=>{
+      button.disabled=true;
+      button.textContent="ZIP "+(index+1)+" 生成中…";
+
+      // 前回のZIPを破棄してから次を生成
+      clearPendingZipDownload();
+
+      let writable=null;
+
+      try{
+        const safePlayer=sanitizeFileName(player);
+        const zipName=
+          safePlayer+"_景品_"+(index+1)+".zip";
+
+        // 対応ブラウザでは保存先を先に選択する。
+        // クリック直後に呼び出すことでユーザー操作を維持する。
+        let fileHandlePromise=null;
+
+        if(typeof window.showSaveFilePicker==="function"){
+          fileHandlePromise=window.showSaveFilePicker({
+            suggestedName:zipName,
+            types:[{
+              description:"ZIPファイル",
+              accept:{"application/zip":[".zip"]}
+            }]
+          });
+        }
+
+        const zipEntries=[];
+
+        for(const entry of group){
+          const record=await getPrizeFile(entry.id);
+
+          if(!record){
+            throw new Error(entry.name+" のファイルが見つかりません。");
+          }
+
+          zipEntries.push({
+            blob:record.blob,
+            fileName:record.fileName||entry.fileName
+          });
+        }
+
+        if(renderToken!==prizeDownloadRenderToken) return;
+
+        if(fileHandlePromise){
+          // 対応ブラウザ：ファイルへ直接ストリーム書き込み
+          const handle=await fileHandlePromise;
+
+          writable=await handle.createWritable();
+
+          await createStoreZip(zipEntries,writable);
+
+          await writable.close();
+          writable=null;
+
+          button.textContent=
+            "ZIP "+(index+1)+" 保存完了";
+
+        }else{
+          // 非対応ブラウザ：Blobを生成して手動ダウンロード
+          const zipBlob=await createStoreZip(zipEntries);
+
+          if(renderToken!==prizeDownloadRenderToken) return;
+
+          pendingZipUrl=URL.createObjectURL(zipBlob);
+
+          button.textContent=
+            "ZIP "+(index+1)+" 生成完了";
+
+          const link=document.createElement("a");
+          link.className="downloadButton";
+          link.href=pendingZipUrl;
+          link.download=zipName;
+          link.textContent=
+            "ZIP "+(index+1)+" をダウンロード";
+
+          area.appendChild(link);
+        }
+
+      }catch(error){
+        console.error(error);
+
+        if(writable){
+          try{
+            await writable.abort();
+          }catch(e){}
+        }
+
+        if(error.name==="AbortError"){
+          button.textContent="保存をキャンセルしました。再試行できます。";
+        }else{
+          alert("ZIPを作成できませんでした。\n"+error.message);
+          button.textContent="ZIP "+(index+1)+" 再試行";
+        }
+
+        button.disabled=false;
+      }
+    };
+
+    area.appendChild(button);
+    output.appendChild(area);
+  });
+
+  const note=document.createElement("p");
+  note.className="note";
+  note.textContent=
+    "ZIPは1つずつ生成します。生成完了後に表示されるダウンロードリンクを押してください。次のZIPを生成すると、前の一時ファイルは破棄されます。";
+
+  output.appendChild(note);
+
+  // 単独で50MiBを超えるファイルがある場合の注意
+  const oversized=entries.filter(entry=>entry.size>ZIP_LIMIT);
+
+  if(oversized.length){
+    const warning=document.createElement("p");
+    warning.className="downloadMissing";
+    warning.textContent=
+      "注意：50MiBを超えるファイルがあります。これらは分割せず、単独のZIPにします。";
+
+    output.appendChild(warning);
+  }
+}
   if(!entries.length){
     const message=document.createElement("p");
     message.textContent="ダウンロードできるファイルがありません。";
@@ -1080,13 +1280,25 @@ function zipJoin(parts){
   return new Blob(parts);
 }
 
-async function createStoreZip(entries){
+async function createStoreZip(entries,writable=null){
   const parts=[];
   const central=[];
+
   let offset=0;
   let centralSize=0;
 
   const usedNames=new Set();
+
+  // 出力先に応じて書き込み方法を切り替える
+  async function writeChunk(data){
+    if(writable){
+      await writable.write(data);
+    }else{
+      parts.push(data);
+    }
+
+    offset+=data.length;
+  }
 
   for(const entry of entries){
     const blob=entry.blob;
@@ -1124,33 +1336,41 @@ async function createStoreZip(entries){
     lv.setUint32(22,0,true);
     lv.setUint16(26,nameBytes.length,true);
     lv.setUint16(28,0,true);
+
     localHeader.set(nameBytes,30);
 
-    parts.push(localHeader);
     const localOffset=offset;
-    offset+=localHeader.length;
 
-    // ファイル本体をストリームで読み込む
+    await writeChunk(localHeader);
+
+    // ファイル本体をチャンク単位で処理
     let crc=0xffffffff;
 
     if(blob.stream){
       const reader=blob.stream().getReader();
 
-      while(true){
-        const result=await reader.read();
-        if(result.done) break;
+      try{
+        while(true){
+          const result=await reader.read();
 
-        const chunk=result.value;
-        crc=crc32Update(crc,chunk);
-        parts.push(chunk);
-        offset+=chunk.length;
+          if(result.done) break;
+
+          const chunk=result.value;
+
+          crc=crc32Update(crc,chunk);
+
+          await writeChunk(chunk);
+        }
+      }finally{
+        reader.releaseLock();
       }
 
     }else{
       const data=new Uint8Array(await blob.arrayBuffer());
+
       crc=crc32Update(crc,data);
-      parts.push(data);
-      offset+=data.length;
+
+      await writeChunk(data);
     }
 
     crc=(crc^0xffffffff)>>>0;
@@ -1164,8 +1384,7 @@ async function createStoreZip(entries){
     dv.setUint32(8,size,true);
     dv.setUint32(12,size,true);
 
-    parts.push(descriptor);
-    offset+=descriptor.length;
+    await writeChunk(descriptor);
 
     // 中央ディレクトリ
     const header=new Uint8Array(46+nameBytes.length);
@@ -1188,6 +1407,7 @@ async function createStoreZip(entries){
     hv.setUint16(36,0,true);
     hv.setUint32(38,0,true);
     hv.setUint32(42,localOffset,true);
+
     header.set(nameBytes,46);
 
     central.push(header);
@@ -1196,10 +1416,10 @@ async function createStoreZip(entries){
 
   const centralOffset=offset;
 
-  central.forEach(header=>{
-    parts.push(header);
-    offset+=header.length;
-  });
+  // 中央ディレクトリを書き込む
+  for(const header of central){
+    await writeChunk(header);
+  }
 
   // ZIP終了レコード
   const end=new Uint8Array(22);
@@ -1214,11 +1434,16 @@ async function createStoreZip(entries){
   ev.setUint32(16,centralOffset,true);
   ev.setUint16(20,0,true);
 
-  parts.push(end);
+  await writeChunk(end);
 
-  return zipJoin(parts.slice().concat());
+  // ファイルへ直接書き込んだ場合はBlobを作らない
+  if(writable){
+    return null;
+  }
+
+  return new Blob(parts,{type:"application/zip"});
 }
-function renderStats(){
+ function renderStats(){
   let text=`総プレイ数：${totalPlayCount}回\n\n`;
 
   Object.entries(stats)
