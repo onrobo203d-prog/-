@@ -506,7 +506,7 @@ function renderItems(){
     group.appendChild(heading);
 
     const addLabel=document.createElement("label");
-    addLabel.textContent="景品ファイルを追加";
+    addLabel.textContent="景品ファイルを追加（このレアリティにまとめて登録）";
     addLabel.style.display="block";
 
     const addInput=document.createElement("input");
@@ -563,34 +563,6 @@ function renderItems(){
       name.className="prizeFileName";
       name.textContent=item.name;
 
-      const input=document.createElement("input");
-      input.type="file";
-      input.className="prizeFileInput";
-      input.setAttribute("aria-label",item.name+"のファイル");
-
-      input.addEventListener("change",async()=>{
-        const file=input.files[0];
-        if(!file) return;
-
-        input.disabled=true;
-
-        try{
-          await savePrizeFile(item.id,file);
-
-          item.fileName=file.name;
-          item.fileSize=file.size;
-          item.mimeType=file.type||"application/octet-stream";
-
-          save();
-          renderItems();
-          renderPrizeDownload();
-
-        }catch(error){
-          console.error(error);
-          alert("ファイルを保存できませんでした。");
-        }
-      });
-
       const status=document.createElement("span");
       status.className="prizeFileStatus";
       status.textContent="ファイル確認中…";
@@ -618,7 +590,7 @@ function renderItems(){
         renderPrizeDownload();
       };
 
-      row.append(name,input,status,remove);
+      row.append(name,status,remove);
       group.appendChild(row);
     });
 
