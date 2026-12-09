@@ -68,7 +68,61 @@ textarea{width:100%;height:90px;box-sizing:border-box}
  .presetOption:has(input:checked){padding:9px}
  .presetOption small{font-size:12px}
 }
-
+/* 景品ファイル管理 */
+.prizeFileGroup{
+  border:1px solid #ddd;
+  border-radius:8px;
+  padding:10px;
+  margin:10px 0;
+}
+.prizeFileRow{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  padding:8px 0;
+  border-bottom:1px solid #eee;
+}
+.prizeFileRow:last-child{border-bottom:none}
+.prizeFileName{
+  flex:1;
+  min-width:140px;
+  overflow-wrap:anywhere;
+}
+.prizeFileStatus{
+  font-size:12px;
+  color:#666;
+}
+.prizeFileInput{
+  max-width:100%;
+  font-size:14px;
+}
+.downloadList{
+  background:#f7f7f7;
+  border-radius:8px;
+  padding:10px;
+  margin:8px 0;
+}
+.downloadItem{
+  padding:5px 0;
+  border-bottom:1px solid #ddd;
+  overflow-wrap:anywhere;
+}
+.downloadItem:last-child{border-bottom:none}
+.downloadButton{
+  width:100%;
+  margin:6px 0;
+  font-size:16px;
+}
+.downloadMissing{
+  color:#c0392b;
+  font-size:13px;
+}
+.downloadProgress{
+  font-size:14px;
+  color:#555;
+  white-space:pre-wrap;
+}
 </style>
 </head>
 <body>
@@ -101,10 +155,14 @@ textarea{width:100%;height:90px;box-sizing:border-box}
   </div>
   <div class="section">
     <div class="collapsible" onclick="toggle('itemSettings')">▼景品設定（タップで折りたたみ）</div>
-    <div id="itemSettings">
-      <div id="itemEditors"></div>
-      <button class="red small" onclick="resetItems()">景品リセット</button>
-    </div>
+   <div id="itemSettings">
+  <p class="note">
+    景品ファイルを選択すると景品として登録されます。
+    画像・音声などのファイルに対応しています。
+  </p>
+  <div id="itemEditors"></div>
+  <button class="red small" onclick="resetItems()">景品リセット</button>
+</div>
   </div>
 </div>
 
@@ -138,7 +196,21 @@ textarea{width:100%;height:90px;box-sizing:border-box}
  <h2>リスナー別履歴</h2>
   <div id="playerStatsOutput"></div>
 </div>
- 
+ <div class="section">
+  <h2>景品ダウンロード</h2>
+  <p class="note">
+    選択したリスナーが過去に獲得した景品ファイルをまとめます。
+    通常・天井・確定の排出区分は区別せず、同じ景品は1つにまとめます。
+  </p>
+
+  <label for="downloadPlayerSelect">リスナー選択</label>
+  <select id="downloadPlayerSelect"
+          class="playerSelect"
+          onchange="renderPrizeDownload()">
+  </select>
+
+  <div id="prizeDownloadOutput"></div>
+</div>
 <div class="section">
   <h2>排出統計</h2>
   <div id="statsOutput" class="stats"></div>
@@ -227,10 +299,108 @@ let playerStats={};
 let playerCounts={};
 let totalPlayCount=0;
 let playerPlayCounts={};
-
+let playerPrizeStats={};
 
 const $ = id => document.getElementById(id);
+// 景品ファイル用 IndexedDB
+const PRIZE_DB_NAME = "onroboPrizeDB";
+const PRIZE_DB_VERSION = 1;
+const PRIZE_STORE_NAME = "prizeFiles";
+const ZIP_LIMIT = 50 * 1024 * 1024;
 
+let prizeDBPromise = null;
+
+function openPrizeDB(){
+  if(prizeDBPromise) return prizeDBPromise;
+
+  prizeDBPromise = new Promise((resolve,reject)=>{
+    if(!window.indexedDB){
+      reject(new Error("このブラウザはIndexedDBに対応していません。"));
+      return;
+    }
+
+    const request=indexedDB.open(PRIZE_DB_NAME,PRIZE_DB_VERSION);
+
+    request.onupgradeneeded=()=>{
+      const db=request.result;
+      if(!db.objectStoreNames.contains(PRIZE_STORE_NAME)){
+        db.createObjectStore(PRIZE_STORE_NAME,{keyPath:"id"});
+      }
+    };
+
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+  });
+
+  return prizeDBPromise;
+}
+
+async function savePrizeFile(id,file){
+  const db=await openPrizeDB();
+
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(PRIZE_STORE_NAME,"readwrite");
+    tx.objectStore(PRIZE_STORE_NAME).put({
+      id,
+      blob:file,
+      fileName:file.name,
+      mimeType:file.type||"application/octet-stream",
+      size:file.size
+    });
+
+    tx.oncomplete=()=>resolve();
+    tx.onerror=()=>reject(tx.error);
+    tx.onabort=()=>reject(tx.error);
+  });
+}
+
+async function getPrizeFile(id){
+  const db=await openPrizeDB();
+
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(PRIZE_STORE_NAME,"readonly");
+    const request=tx.objectStore(PRIZE_STORE_NAME).get(id);
+
+    request.onsuccess=()=>resolve(request.result||null);
+    request.onerror=()=>reject(request.error);
+  });
+}
+
+function createPrizeId(){
+  if(crypto.randomUUID) return crypto.randomUUID();
+
+  return "prize_"+Date.now().toString(36)+"_"+
+    Math.random().toString(36).slice(2);
+}
+
+// 古い景品データにIDを付与
+function ensurePrizeIds(){
+  items.forEach(item=>{
+    if(!item.id) item.id=createPrizeId();
+  });
+}
+
+// 旧形式の景品名別履歴を、新しいID別履歴へ移行
+function migrateLegacyPrizeStats(){
+  playerPrizeStats=playerPrizeStats||{};
+
+  Object.keys(playerStats||{}).forEach(player=>{
+    playerPrizeStats[player]=playerPrizeStats[player]||{};
+
+    Object.entries(playerStats[player]||{}).forEach(([name,count])=>{
+      const matches=items.filter(item=>item.name===name);
+
+      // 同名景品が複数ある場合は、誤った景品に紐付けない
+      if(matches.length!==1) return;
+
+      const id=matches[0].id;
+
+      if(!playerPrizeStats[player][id]){
+        playerPrizeStats[player][id]=Number(count)||0;
+      }
+    });
+  });
+}
 
 function toggle(id){$(id).classList.toggle("hidden");}
 
@@ -315,22 +485,137 @@ function renderRarityEditor(){
 
 
 function renderItems(){
-  const div=$("itemEditors");div.innerHTML="";
+  const div=$("itemEditors");
+  div.innerHTML="";
+
   rarities.forEach(r=>{
-    const heading=document.createElement("h3");heading.textContent=r.name;
-    const area=document.createElement("textarea");area.value=items.filter(x=>x.rarity===r.name).map(x=>x.name).join("\n");
-    area.addEventListener("change",()=>updateItems(r.name,area.value));
-    div.append(heading,area);
+    const group=document.createElement("div");
+    group.className="prizeFileGroup";
+
+    const heading=document.createElement("h3");
+    heading.textContent=r.name;
+    group.appendChild(heading);
+
+    const addLabel=document.createElement("label");
+    addLabel.textContent="景品ファイルを追加";
+    addLabel.style.display="block";
+
+    const addInput=document.createElement("input");
+    addInput.type="file";
+    addInput.multiple=true;
+    addInput.accept="image/*,audio/*,video/*";
+    addInput.className="prizeFileInput";
+
+    addInput.addEventListener("change",async()=>{
+      const files=[...addInput.files];
+      if(!files.length) return;
+
+      addInput.disabled=true;
+
+      try{
+        for(const file of files){
+          const id=createPrizeId();
+          const name=file.name.replace(/\.[^.]+$/,"")||file.name;
+
+          const item={
+            id,
+            rarity:r.name,
+            name,
+            fileName:file.name,
+            fileSize:file.size,
+            mimeType:file.type||"application/octet-stream"
+          };
+
+          await savePrizeFile(id,file);
+          items.push(item);
+        }
+
+        save();
+        renderItems();
+        renderPrizeDownload();
+
+      }catch(error){
+        console.error(error);
+        alert("景品ファイルを保存できませんでした。ブラウザの保存容量などを確認してください。");
+      }finally{
+        addInput.disabled=false;
+      }
+    });
+
+    group.append(addLabel,addInput);
+
+    const rarityItems=items.filter(x=>x.rarity===r.name);
+
+    rarityItems.forEach(item=>{
+      const row=document.createElement("div");
+      row.className="prizeFileRow";
+
+      const name=document.createElement("div");
+      name.className="prizeFileName";
+      name.textContent=item.name;
+
+      const input=document.createElement("input");
+      input.type="file";
+      input.className="prizeFileInput";
+      input.setAttribute("aria-label",item.name+"のファイル");
+
+      input.addEventListener("change",async()=>{
+        const file=input.files[0];
+        if(!file) return;
+
+        input.disabled=true;
+
+        try{
+          await savePrizeFile(item.id,file);
+
+          item.fileName=file.name;
+          item.fileSize=file.size;
+          item.mimeType=file.type||"application/octet-stream";
+
+          save();
+          renderItems();
+          renderPrizeDownload();
+
+        }catch(error){
+          console.error(error);
+          alert("ファイルを保存できませんでした。");
+        }
+      });
+
+      const status=document.createElement("span");
+      status.className="prizeFileStatus";
+      status.textContent="ファイル確認中…";
+
+      getPrizeFile(item.id).then(record=>{
+        status.textContent=record
+          ? "登録済み"
+          : "ファイル未登録";
+      }).catch(()=>{
+        status.textContent="確認できません";
+      });
+
+      const remove=document.createElement("button");
+      remove.type="button";
+      remove.className="red small";
+      remove.textContent="削除";
+
+      remove.onclick=()=>{
+        if(!confirm("この景品を一覧から削除しますか？")) return;
+
+        // 履歴は残す。ファイルもIndexedDBに残しておく。
+        items=items.filter(x=>x.id!==item.id);
+        save();
+        renderItems();
+        renderPrizeDownload();
+      };
+
+      row.append(name,input,status,remove);
+      group.appendChild(row);
+    });
+
+    div.appendChild(group);
   });
 }
-
-
-function updateItems(rarity,text){
-  items=items.filter(x=>x.rarity!==rarity);
-  text.split("\n").map(t=>t.trim()).filter(Boolean).forEach(name=>items.push({rarity,name}));
-  save();
-}
-
 
 function renderPitySelect(){
   const div=$("pityRarityChoices");div.innerHTML="";
@@ -377,12 +662,14 @@ function addPlayer(){
   players.push(clean);
   playerCounts[clean]=playerCounts[clean]||0;
   playerStats[clean]=playerStats[clean]||{};
+ playerPrizeStats[clean]=playerPrizeStats[clean]||{};
   updatePlayerUI();
   $("playerSelect").value=clean;
   input.value="";
   input.focus();
   updatePityDisplay();
   save();
+ updateDownloadPlayerOptions();
 }
 
 
@@ -486,12 +773,24 @@ function rollGacha(){
       continue;
     }
     const item=pool[Math.floor(Math.random()*pool.length)];
-    results.push({rarity:rarity.name,item:item.name,pity:isPity,guarantee:isGuarantee});
-    stats[item.name]=(stats[item.name]||0)+1;
-    playerStats[player]=playerStats[player]||{};
-    playerStats[player][item.name]=(playerStats[player][item.name]||0)+1;
-  }
+ results.push({
+  rarity:rarity.name,
+  item:item.name,
+  itemId:item.id,
+  pity:isPity,
+  guarantee:isGuarantee
+});
 
+stats[item.name]=(stats[item.name]||0)+1;
+
+playerStats[player]=playerStats[player]||{};
+playerStats[player][item.name]=(playerStats[player][item.name]||0)+1;
+
+playerPrizeStats[player]=playerPrizeStats[player]||{};
+playerPrizeStats[player][item.id]=
+  (playerPrizeStats[player][item.id]||0)+1;
+  }
+ 
 
   const resultMap={};const displayLines=[];
   results.forEach(res=>{
@@ -520,10 +819,405 @@ function rollGacha(){
   const noPrize=results.filter(r=>!r.item).length;
   if(noPrize)text+=`\n※景品未登録のレアリティ ${noPrize}回分は景品なし\n`;
   $("logOutput").textContent=text;
-  renderStats();renderPlayerStats();updatePityDisplay();save();
+renderStats();
+renderPlayerStats();
+renderPrizeDownload();
+updatePityDisplay();
+save();
 }
 
+function updateDownloadPlayerOptions(){
+  const select=$("downloadPlayerSelect");
+  if(!select) return;
 
+  const old=select.value;
+  select.innerHTML="";
+
+  players.forEach(player=>{
+    const option=document.createElement("option");
+    option.value=player;
+    option.textContent=player;
+    select.appendChild(option);
+  });
+
+  if(players.includes(old)){
+    select.value=old;
+  }
+
+  renderPrizeDownload();
+}
+
+async function renderPrizeDownload(){
+  const output=$("prizeDownloadOutput");
+  const select=$("downloadPlayerSelect");
+
+  if(!output||!select) return;
+
+  const player=select.value;
+  output.innerHTML="";
+
+  if(!player){
+    output.textContent="リスナーを登録してください。";
+    return;
+  }
+
+  const history=playerPrizeStats[player]||{};
+  const ids=Object.keys(history).filter(id=>(history[id]||0)>0);
+
+  if(!ids.length){
+    output.textContent="このリスナーの獲得景品はありません。";
+    return;
+  }
+
+  const list=document.createElement("div");
+  list.className="downloadList";
+
+  const title=document.createElement("b");
+  title.textContent="獲得景品一覧（重複除外済み）";
+  list.appendChild(title);
+
+  const entries=[];
+  const missing=[];
+
+  for(const id of ids){
+    const item=items.find(x=>x.id===id);
+
+    if(!item){
+      missing.push("景品設定から削除済みの景品（ID："+id+"）");
+      continue;
+    }
+
+    let record=null;
+
+    try{
+      record=await getPrizeFile(id);
+    }catch(error){
+      console.error(error);
+    }
+
+    if(!record){
+      missing.push(item.name+"（ファイル未登録）");
+      continue;
+    }
+
+    entries.push({
+      id,
+      name:item.name,
+      fileName:record.fileName||item.fileName||item.name,
+      size:record.size||record.blob.size,
+      count:history[id]||0
+    });
+  }
+
+  entries.forEach(entry=>{
+    const row=document.createElement("div");
+    row.className="downloadItem";
+    row.textContent=
+      entry.name+" ／ "+formatFileSize(entry.size)+
+      " ／ 獲得"+entry.count+"回";
+    list.appendChild(row);
+  });
+
+  output.appendChild(list);
+
+  if(missing.length){
+    const warning=document.createElement("div");
+    warning.className="downloadMissing";
+    warning.textContent=
+      "ファイルが見つからない景品："+missing.join("、");
+    output.appendChild(warning);
+  }
+
+  if(!entries.length){
+    const message=document.createElement("p");
+    message.textContent="ダウンロードできるファイルがありません。";
+    output.appendChild(message);
+    return;
+  }
+
+  // 50MB単位で分割。ファイルそのものは分割しない。
+  const batches=[];
+  let batch=[];
+  let size=0;
+
+  entries.forEach(entry=>{
+    if(batch.length&&size+entry.size>ZIP_LIMIT){
+      batches.push(batch);
+      batch=[];
+      size=0;
+    }
+
+    batch.push(entry);
+    size+=entry.size;
+
+    // 50MBを超える単独ファイルは単独ZIPにする
+    if(entry.size>ZIP_LIMIT){
+      batches.push(batch);
+      batch=[];
+      size=0;
+    }
+  });
+
+  if(batch.length) batches.push(batch);
+
+  const batchTitle=document.createElement("h3");
+  batchTitle.textContent="ZIPダウンロード";
+  output.appendChild(batchTitle);
+
+  batches.forEach((group,index)=>{
+    const button=document.createElement("button");
+    button.className="downloadButton";
+    button.textContent=
+      "ZIP "+(index+1)+" を生成・ダウンロード（"+
+      formatFileSize(group.reduce((sum,x)=>sum+x.size,0))+"）";
+
+    button.onclick=async()=>{
+      button.disabled=true;
+      button.textContent="ZIP "+(index+1)+" 生成中…";
+
+      try{
+        const zipEntries=[];
+
+        for(const entry of group){
+          const record=await getPrizeFile(entry.id);
+
+          if(!record){
+            throw new Error(entry.name+" のファイルが見つかりません。");
+          }
+
+          zipEntries.push({
+            blob:record.blob,
+            fileName:record.fileName||entry.fileName
+          });
+        }
+
+        const zipBlob=await createStoreZip(zipEntries);
+        const safePlayer=sanitizeFileName(player);
+
+        downloadBlob(
+          zipBlob,
+          safePlayer+"_景品_"+(index+1)+".zip"
+        );
+
+        button.textContent="ZIP "+(index+1)+" ダウンロード済み";
+
+      }catch(error){
+        console.error(error);
+        alert("ZIPを作成できませんでした。\n"+error.message);
+        button.textContent="ZIP "+(index+1)+" 再試行";
+        button.disabled=false;
+      }
+    };
+
+    output.appendChild(button);
+  });
+
+  const note=document.createElement("p");
+  note.className="note";
+  note.textContent=
+    "ZIPは個別に生成します。必要なZIPのボタンを押してください。";
+  output.appendChild(note);
+}
+
+function formatFileSize(size){
+  if(size<1024*1024){
+    return (size/1024).toFixed(1)+"KB";
+  }
+  return (size/(1024*1024)).toFixed(1)+"MB";
+}
+
+function sanitizeFileName(name){
+  return String(name).replace(/[\\/:*?"<>|]/g,"_").slice(0,80)||"listener";
+}
+
+function downloadBlob(blob,fileName){
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+
+  a.href=url;
+  a.download=fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+ // ZIP用CRC32テーブル
+const crcTable=(()=>{
+  const table=new Uint32Array(256);
+
+  for(let n=0;n<256;n++){
+    let c=n;
+    for(let k=0;k<8;k++){
+      c=(c&1)?(0xedb88320^(c>>>1)):(c>>>1);
+    }
+    table[n]=c>>>0;
+  }
+
+  return table;
+})();
+
+function crc32Update(crc,data){
+  for(let i=0;i<data.length;i++){
+    crc=crcTable[(crc^data[i])&0xff]^(crc>>>8);
+  }
+  return crc>>>0;
+}
+
+function zipU16(value){
+  const a=new Uint8Array(2);
+  new DataView(a.buffer).setUint16(0,value,true);
+  return a;
+}
+
+function zipU32(value){
+  const a=new Uint8Array(4);
+  new DataView(a.buffer).setUint32(0,value>>>0,true);
+  return a;
+}
+
+function zipJoin(parts){
+  return new Blob(parts);
+}
+
+async function createStoreZip(entries){
+  const parts=[];
+  const central=[];
+  let offset=0;
+  let centralSize=0;
+
+  const usedNames=new Set();
+
+  for(const entry of entries){
+    const blob=entry.blob;
+
+    let fileName=sanitizeFileName(entry.fileName||"prize");
+    const dot=fileName.lastIndexOf(".");
+    const base=dot>0?fileName.slice(0,dot):fileName;
+    const ext=dot>0?fileName.slice(dot):"";
+
+    let uniqueName=fileName;
+    let duplicate=2;
+
+    while(usedNames.has(uniqueName)){
+      uniqueName=base+"_"+duplicate+ext;
+      duplicate++;
+    }
+
+    usedNames.add(uniqueName);
+
+    const nameBytes=new TextEncoder().encode(uniqueName);
+    const size=blob.size;
+
+    // ローカルファイルヘッダー
+    const localHeader=new Uint8Array(30+nameBytes.length);
+    const lv=new DataView(localHeader.buffer);
+
+    lv.setUint32(0,0x04034b50,true);
+    lv.setUint16(4,20,true);
+    lv.setUint16(6,0x0808,true);
+    lv.setUint16(8,0,true);
+    lv.setUint16(10,0,true);
+    lv.setUint16(12,0x0021,true);
+    lv.setUint32(14,0,true);
+    lv.setUint32(18,0,true);
+    lv.setUint32(22,0,true);
+    lv.setUint16(26,nameBytes.length,true);
+    lv.setUint16(28,0,true);
+    localHeader.set(nameBytes,30);
+
+    parts.push(localHeader);
+    const localOffset=offset;
+    offset+=localHeader.length;
+
+    // ファイル本体をストリームで読み込む
+    let crc=0xffffffff;
+
+    if(blob.stream){
+      const reader=blob.stream().getReader();
+
+      while(true){
+        const result=await reader.read();
+        if(result.done) break;
+
+        const chunk=result.value;
+        crc=crc32Update(crc,chunk);
+        parts.push(chunk);
+        offset+=chunk.length;
+      }
+
+    }else{
+      const data=new Uint8Array(await blob.arrayBuffer());
+      crc=crc32Update(crc,data);
+      parts.push(data);
+      offset+=data.length;
+    }
+
+    crc=(crc^0xffffffff)>>>0;
+
+    // データディスクリプター
+    const descriptor=new Uint8Array(16);
+    const dv=new DataView(descriptor.buffer);
+
+    dv.setUint32(0,0x08074b50,true);
+    dv.setUint32(4,crc,true);
+    dv.setUint32(8,size,true);
+    dv.setUint32(12,size,true);
+
+    parts.push(descriptor);
+    offset+=descriptor.length;
+
+    // 中央ディレクトリ
+    const header=new Uint8Array(46+nameBytes.length);
+    const hv=new DataView(header.buffer);
+
+    hv.setUint32(0,0x02014b50,true);
+    hv.setUint16(4,20,true);
+    hv.setUint16(6,20,true);
+    hv.setUint16(8,0x0808,true);
+    hv.setUint16(10,0,true);
+    hv.setUint16(12,0,true);
+    hv.setUint16(14,0x0021,true);
+    hv.setUint32(16,crc,true);
+    hv.setUint32(20,size,true);
+    hv.setUint32(24,size,true);
+    hv.setUint16(28,nameBytes.length,true);
+    hv.setUint16(30,0,true);
+    hv.setUint16(32,0,true);
+    hv.setUint16(34,0,true);
+    hv.setUint16(36,0,true);
+    hv.setUint32(38,0,true);
+    hv.setUint32(42,localOffset,true);
+    header.set(nameBytes,46);
+
+    central.push(header);
+    centralSize+=header.length;
+  }
+
+  const centralOffset=offset;
+
+  central.forEach(header=>{
+    parts.push(header);
+    offset+=header.length;
+  });
+
+  // ZIP終了レコード
+  const end=new Uint8Array(22);
+  const ev=new DataView(end.buffer);
+
+  ev.setUint32(0,0x06054b50,true);
+  ev.setUint16(4,0,true);
+  ev.setUint16(6,0,true);
+  ev.setUint16(8,entries.length,true);
+  ev.setUint16(10,entries.length,true);
+  ev.setUint32(12,centralSize,true);
+  ev.setUint32(16,centralOffset,true);
+  ev.setUint16(20,0,true);
+
+  parts.push(end);
+
+  return zipJoin(parts.slice().concat());
+}
 function renderStats(){
   let text=`総プレイ数：${totalPlayCount}回\n\n`;
 
@@ -616,14 +1310,34 @@ function copyPlayerStats(player){
 }
 
 function resetStats(){
-  if(confirm("統計リセット？")){stats={};playerStats={};totalPlayCount=0;playerPlayCounts={};renderStats();renderPlayerStats();save();}
+  if(confirm("統計リセット？")){
+    stats={};
+    playerStats={};
+    playerPrizeStats={};
+    totalPlayCount=0;
+    playerPlayCounts={};
+
+    renderStats();
+    renderPlayerStats();
+    renderPrizeDownload();
+    save();
+  }
 }
 function resetPlayers(){
   if(confirm("参加者リセット？")){
-    players=[];playerCounts={};playerStats={};playerPlayCounts={};updatePlayerUI();renderPlayerStats();save();
+    players=[];
+    playerCounts={};
+    playerStats={};
+    playerPrizeStats={};
+    playerPlayCounts={};
+
+    updatePlayerUI();
+    renderPlayerStats();
+    renderPrizeDownload();
+    save();
   }
 }
-function resetItems(){
+ function resetItems(){
   if(confirm("景品リセット？")){items=[];renderItems();save();}
 }
 function resetRarities(){
@@ -634,8 +1348,9 @@ function resetRarities(){
 
 
 function exportJSON(){
-  const data={
-    rarities,items,players,stats,playerStats,playerCounts,totalPlayCount,playerPlayCounts,
+ const data={
+  rarities,items,players,stats,playerStats,playerPrizeStats,
+  playerCounts,totalPlayCount,playerPlayCounts,
     pityEnabled:$("pityEnabled").checked,
     guaranteeEnabled:$("guaranteeEnabled").checked,
     pityCount:$("pityCount").value,
@@ -659,7 +1374,18 @@ function importJSON(){
       rarities=Array.isArray(data.rarities)?data.rarities:[];
       items=Array.isArray(data.items)?data.items:[];
       players=Array.isArray(data.players)?data.players:[];
-      stats=data.stats||{};playerStats=data.playerStats||{};playerCounts=data.playerCounts||{};
+  stats=data.stats||{};
+playerStats=data.playerStats||{};
+playerCounts=data.playerCounts||{};
+
+ensurePrizeIds();
+
+if(data.playerPrizeStats&&typeof data.playerPrizeStats==="object"){
+  playerPrizeStats=data.playerPrizeStats;
+}else{
+  playerPrizeStats={};
+  migrateLegacyPrizeStats();
+}
     totalPlayCount=Number.isFinite(data.totalPlayCount)?data.totalPlayCount:Object.values(stats).reduce((a,n)=>a+(Number(n)||0),0);
     playerPlayCounts=data.playerPlayCounts||Object.fromEntries(Object.entries(playerStats).map(([p,items])=>[p,Object.values(items||{}).reduce((a,n)=>a+(Number(n)||0),0)]));
       $("pityEnabled").checked=!!data.pityEnabled;
@@ -674,8 +1400,12 @@ function importJSON(){
         (data.pityRarity?[data.pityRarity]:[]);
       renderRarityEditor();
       renderGuaranteeSelect();
-      updatePlayerUI();renderStats();renderPlayerStats();save();
-      alert("設定を読み込みました。");
+updatePlayerUI();
+renderStats();
+renderPlayerStats();
+renderPrizeDownload();
+save();
+     alert("設定を読み込みました。");
     }catch(err){alert("JSONを読み込めませんでした。ファイルの内容を確認してください。");}
   };
   reader.readAsText(file);
@@ -683,8 +1413,9 @@ function importJSON(){
 
 
 function save(){
-  const data={
-    rarities,items,players,stats,playerStats,playerCounts,totalPlayCount,playerPlayCounts,
+ const data={
+  rarities,items,players,stats,playerStats,playerPrizeStats,
+  playerCounts,totalPlayCount,playerPlayCounts,
     pityEnabled:$("pityEnabled").checked,
     guaranteeEnabled:$("guaranteeEnabled").checked,
     pityCount:$("pityCount").value,
@@ -704,7 +1435,18 @@ function load(){
     rarities=Array.isArray(data.rarities)?data.rarities:[];
     items=Array.isArray(data.items)?data.items:[];
     players=Array.isArray(data.players)?data.players:[];
-    stats=data.stats||{};playerStats=data.playerStats||{};playerCounts=data.playerCounts||{};
+ stats=data.stats||{};
+playerStats=data.playerStats||{};
+playerCounts=data.playerCounts||{};
+
+ensurePrizeIds();
+
+if(data.playerPrizeStats&&typeof data.playerPrizeStats==="object"){
+  playerPrizeStats=data.playerPrizeStats;
+}else{
+  playerPrizeStats={};
+  migrateLegacyPrizeStats();
+}
     totalPlayCount=Number.isFinite(data.totalPlayCount)?data.totalPlayCount:Object.values(stats).reduce((a,n)=>a+(Number(n)||0),0);
     playerPlayCounts=data.playerPlayCounts||Object.fromEntries(Object.entries(playerStats).map(([p,items])=>[p,Object.values(items||{}).reduce((a,n)=>a+(Number(n)||0),0)]));
     $("pityEnabled").checked=!!data.pityEnabled;
@@ -719,10 +1461,15 @@ function load(){
       (data.pityRarity?[data.pityRarity]:[]);
     renderRarityEditor();
     renderGuaranteeSelect();
-    updatePlayerUI();renderStats();renderPlayerStats();
+updatePlayerUI();
+renderStats();
+renderPlayerStats();
+renderPrizeDownload();
+save();
   }catch(e){console.error("保存データを読み込めませんでした",e);}
 }
 load();
+ensurePrizeIds();
 </script>
 </body>
 </html>
