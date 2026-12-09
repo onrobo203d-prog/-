@@ -306,7 +306,7 @@ const $ = id => document.getElementById(id);
 const PRIZE_DB_NAME = "onroboPrizeDB";
 const PRIZE_DB_VERSION = 1;
 const PRIZE_STORE_NAME = "prizeFiles";
-const ZIP_LIMIT = 50 * 1024 * 1024;
+const ZIP_LIMIT = 49 * 1024 * 1024;
 // ZIP生成・ダウンロード管理
 let pendingZipUrl = null;
 let prizeDownloadRenderToken = 0;
@@ -964,7 +964,7 @@ async function renderPrizeDownload(){
     return;
   }
 
-  // ZIPサイズごとに分割
+  // ZIPサイズごとに分割（通常は49MiB以内）
   const batches=[];
   let batch=[];
   let size=0;
@@ -1112,12 +1112,12 @@ async function renderPrizeDownload(){
   const note=document.createElement("p");
   note.className="note";
   note.textContent=
-    "ZIPは1つずつ生成します。生成完了後に表示されるダウンロードリンクを押してください。次のZIPを生成すると、前の一時ファイルは破棄されます。";
+    "ZIPは1つずつ生成します。保存先選択に対応したブラウザでは保存先を選ぶと直接保存します。非対応のスマホブラウザでは、生成完了後に表示されるダウンロードリンクを押してください。次のZIPを生成すると、前の一時ファイルは破棄されます。";
 
   output.appendChild(note);
 
   // 単独で50MiBを超えるファイルがある場合の注意
-  const oversized=entries.filter(entry=>entry.size>ZIP_LIMIT);
+  const oversized=entries.filter(entry=>entry.size>50*1024*1024);
 
   if(oversized.length){
     const warning=document.createElement("p");
@@ -1127,96 +1127,6 @@ async function renderPrizeDownload(){
 
     output.appendChild(warning);
   }
-}
-  if(!entries.length){
-    const message=document.createElement("p");
-    message.textContent="ダウンロードできるファイルがありません。";
-    output.appendChild(message);
-    return;
-  }
-
-  // 50MB単位で分割。ファイルそのものは分割しない。
-  const batches=[];
-  let batch=[];
-  let size=0;
-
-  entries.forEach(entry=>{
-    if(batch.length&&size+entry.size>ZIP_LIMIT){
-      batches.push(batch);
-      batch=[];
-      size=0;
-    }
-
-    batch.push(entry);
-    size+=entry.size;
-
-    // 50MBを超える単独ファイルは単独ZIPにする
-    if(entry.size>ZIP_LIMIT){
-      batches.push(batch);
-      batch=[];
-      size=0;
-    }
-  });
-
-  if(batch.length) batches.push(batch);
-
-  const batchTitle=document.createElement("h3");
-  batchTitle.textContent="ZIPダウンロード";
-  output.appendChild(batchTitle);
-
-  batches.forEach((group,index)=>{
-    const button=document.createElement("button");
-    button.className="downloadButton";
-    button.textContent=
-      "ZIP "+(index+1)+" を生成・ダウンロード（"+
-      formatFileSize(group.reduce((sum,x)=>sum+x.size,0))+"）";
-
-    button.onclick=async()=>{
-      button.disabled=true;
-      button.textContent="ZIP "+(index+1)+" 生成中…";
-
-      try{
-        const zipEntries=[];
-
-        for(const entry of group){
-          const record=await getPrizeFile(entry.id);
-
-          if(!record){
-            throw new Error(entry.name+" のファイルが見つかりません。");
-          }
-
-          zipEntries.push({
-            blob:record.blob,
-            fileName:record.fileName||entry.fileName
-          });
-        }
-
-        const zipBlob=await createStoreZip(zipEntries);
-        const safePlayer=sanitizeFileName(player);
-
-        downloadBlob(
-          zipBlob,
-          safePlayer+"_景品_"+(index+1)+".zip"
-        );
-
-        button.textContent="ZIP "+(index+1)+" ダウンロード済み";
-
-      }catch(error){
-        console.error(error);
-        alert("ZIPを作成できませんでした。\n"+error.message);
-        button.textContent="ZIP "+(index+1)+" 再試行";
-        button.disabled=false;
-      }
-    };
-
-    output.appendChild(button);
-  });
-
-  const note=document.createElement("p");
-  note.className="note";
-  note.textContent=
-    "ZIPは個別に生成します。必要なZIPのボタンを押してください。";
-  output.appendChild(note);
 }
 
 function formatFileSize(size){
