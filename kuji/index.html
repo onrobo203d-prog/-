@@ -1,311 +1,983 @@
+
 <!DOCTYPE html>
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>おんろぼの物置き｜景品ファイルZIP作成ツール</title>
 
-<title>おんろぼの物置き｜IRIAM / イリアム配信用ガチャツール集</title>
-
-<meta name="description" content="IRIAM（イリアム）配信者向けのスマホ対応ガチャツール集。">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 
 <style>
-
+*{box-sizing:border-box}
 body{
-    font-family:sans-serif;
-    background:#f5f5f5;
-    padding:20px;
-    line-height:1.6;
+  margin:0;
+  padding:16px;
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+  background:#f4f5f7;
+  color:#333;
 }
-
-.container{
-    max-width:600px;
-    margin:auto;
-    background:white;
-    padding:28px;
-    border-radius:10px;
-    box-shadow:0 2px 10px rgba(0,0,0,0.08);
+.container{max-width:760px;margin:auto}
+h1{font-size:22px;margin:8px 0}
+h2{font-size:17px;margin:0 0 14px}
+.section{
+  background:white;
+  padding:18px;
+  border-radius:12px;
+  margin-bottom:16px;
+  box-shadow:0 2px 8px #0000000a;
 }
-
-h1{
-    text-align:center;
-    margin-bottom:8px;
+.sub{font-size:13px;color:#777;line-height:1.6}
+button,.button{
+  border:0;
+  border-radius:8px;
+  padding:11px 15px;
+  background:#333;
+  color:white;
+  font-size:14px;
+  cursor:pointer;
 }
-
-h4{
-    text-align:center;
-    margin-bottom:8px;
+button:disabled{opacity:.4;cursor:not-allowed}
+button.secondary{background:#e8e8e8;color:#333}
+button.danger{background:#c94c4c}
+button.small{padding:7px 10px;font-size:12px}
+input,select,textarea{
+  width:100%;
+  padding:12px;
+  border:1px solid #ccc;
+  border-radius:8px;
+  font-size:15px;
+  background:white;
 }
-
-a.button{
-    display:block;
-    text-align:center;
-    margin:12px 0;
-    padding:12px;
-    background:#0078ff;
-    color:white;
-    text-decoration:none;
-    border-radius:6px;
-    font-weight:600;
+textarea{min-height:190px;resize:vertical;line-height:1.6}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{min-width:0}
+.row .grow{flex:1}
+.file-list,.match-list,.download-list{
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  margin-top:12px;
 }
-
-a.button:hover{
-    opacity:0.85;
+.item{
+  border:1px solid #e5e5e5;
+  border-radius:8px;
+  padding:11px;
+  font-size:13px;
 }
-
-/* 操作説明ボタン */
-
-.helpButton{
-    display:block;
-    text-align:center;
-    margin:6px auto 12px auto;
-    padding:6px;
-    width:50%;
-    background:#6c757d;
-    color:white;
-    text-decoration:none;
-    border-radius:6px;
-    font-weight:600;
-    font-size:14px;
+.item-title{font-weight:600;overflow-wrap:anywhere}
+.item-meta{color:#777;font-size:12px;margin-top:4px}
+.status{
+  display:inline-block;
+  font-size:11px;
+  border-radius:20px;
+  padding:3px 8px;
+  margin-bottom:5px;
 }
-
-.helpButton:hover{
-    opacity:0.85;
+.exact{background:#e0f4e6;color:#21743b}
+.candidate{background:#fff0d8;color:#96600c}
+.missing{background:#fce5e5;color:#a83232}
+.match-options{margin-top:10px}
+.match-options label{
+  display:flex;
+  gap:8px;
+  align-items:flex-start;
+  padding:7px 0;
+  border-top:1px solid #eee;
+  overflow-wrap:anywhere;
 }
-
-/* モーダル背景 */
-
-.modal{
-    display:none;
-    position:fixed;
-    inset:0;
-    background:rgba(0,0,0,0.6);
-    padding:20px;
-    z-index:1000;
+.match-options input{width:auto;margin-top:3px}
+.progress{
+  height:9px;background:#eee;border-radius:20px;overflow:hidden;
+  margin-top:10px;
 }
-
-/* モーダル本体 */
-
-.modalContent{
-    background:white;
-    max-width:500px;
-    margin:auto;
-    border-radius:10px;
-    display:flex;
-    flex-direction:column;
-    max-height:80vh;
-    overflow:hidden;
+.progress-bar{height:100%;width:0;background:#39865a}
+.hidden{display:none}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.notice{
+  background:#fff8e8;border:1px solid #f0dfb5;
+  border-radius:8px;padding:11px;font-size:12px;line-height:1.6;
 }
-
-/* ヘッダー */
-
-.modalHeader{
-    padding:16px;
-    border-bottom:1px solid #eee;
-    position:relative;
-}
-
-/* 本文スクロール */
-
-.modalBody{
-    padding:16px;
-    overflow-y:auto;
-}
-
-/* 説明行 */
-
-.modalBody p{
-    margin:10px 0;
-}
-
-/* 閉じるボタン */
-
-.close{
-    position:absolute;
-    right:14px;
-    top:10px;
-    font-size:24px;
-    cursor:pointer;
-}
-/* 確率目安表ボタン */
-.probabilityButton{
-    display:block;
-    text-align:center;
-    margin:6px auto 12px auto;
-    padding:8px;
-    width:50%;
-    background:#6c757d;
-    color:white;
-    text-decoration:none;
-    border-radius:6px;
-    font-weight:600;
-    font-size:14px;
-    cursor:pointer;
-}
-
-.probabilityButton:hover{
-    opacity:0.85;
-}
-
-/* 確率目安表専用モーダル */
-.imageModalContent{
-    background:white;
-    width:100%;
-    max-width:900px;
-    box-sizing:border-box;
-    margin:auto;
-    border-radius:10px;
-    display:flex;
-    flex-direction:column;
-    max-height:90vh;
-    overflow:hidden;
-}
-
-.imageModalBody{
-    padding:12px;
-    overflow-y:auto;
-    text-align:center;
-}
-
-.probabilityImage{
-    display:block;
-    width:100%;
-    height:auto;
-    max-height:calc(90vh - 90px);
-    object-fit:contain;
-    margin:auto;
+.good{color:#268044}
+.bad{color:#bd3333}
+@media(max-width:480px){
+  body{padding:10px}
+  .section{padding:14px}
+  .row.mobile-stack{flex-direction:column;align-items:stretch}
+  .row.mobile-stack button{width:100%}
 }
 </style>
 </head>
 
 <body>
-
 <div class="container">
 
-<h1>ガチャツール集</h1>
+<h1>景品ファイル ZIP作成ツール</h1>
+<p class="sub">ガチャ結果から景品名を抽出し、登録したファイルを自動で探してZIPにまとめます。</p>
 
-<h4>↓確率自動生成ガチャ↓</h4>
-<a class="button" href="newgacha/">ガチャ</a>
-<a class="helpButton" id="helpNew">操作説明</a>
-<a class="probabilityButton" id="probabilityButton">確率目安表</a>
- 
-<h4 style="margin-top: 40px;">↓旧ガチャ↓</h4>
-<a class="button" href="gacha/">ガチャツール</a>
-<a class="button" href="yami/">闇ガチャ8192</a>
-<a class="helpButton" id="helpGacha">操作説明</a>
+<!-- ① ファイルアップロード -->
+<section class="section">
+<h2>① 景品ファイルのアップロード</h2>
+<p class="sub">最初に景品ファイルを登録します。登録したファイルはすべてのリスナーで共通利用できます。</p>
+
+<input type="file" id="fileInput" multiple accept="image/*,audio/*,video/*,.pdf">
+
+<div class="progress"><div class="progress-bar" id="uploadProgress"></div></div>
+<p class="sub" id="uploadStatus">ファイル未登録</p>
+
+<div class="row" style="justify-content:space-between">
+<strong id="fileCount">0ファイル</strong>
+<strong id="fileSize">0MB</strong>
+</div>
+
+<div class="file-list" id="fileList"></div>
+</section>
+
+<!-- ② リスナー -->
+<section class="section">
+<h2>② リスナー選択</h2>
+
+<div class="row mobile-stack">
+<select id="listenerSelect" class="grow"></select>
+<button id="addListener">＋追加</button>
+</div>
+
+<div class="actions">
+<button class="secondary small" id="renameListener">名前変更</button>
+<button class="danger small" id="deleteListener">削除</button>
+</div>
+
+<p class="sub" id="listenerStatus"></p>
+</section>
+
+<!-- ③ 結果 -->
+<section class="section">
+<h2>③ ガチャ結果の貼り付け</h2>
+<p class="sub">他のガチャツールの結果も、そのままコピーして貼り付けられます。</p>
+
+<textarea id="resultText" placeholder="ここにガチャ結果を貼り付け"></textarea>
+
+<div class="actions">
+<button id="matchButton">結果を照合する</button>
+<button class="secondary" id="clearResult">結果をクリア</button>
+</div>
+</section>
+
+<!-- ④ 照合 -->
+<section class="section">
+<h2>④ 照合結果</h2>
+
+<div id="matchSummary" class="sub">結果を照合すると、ここに表示されます。</div>
+<div class="match-list" id="matchList"></div>
+</section>
+
+<!-- ⑤ ZIP -->
+<section class="section">
+<h2>⑤ ZIP生成</h2>
+
+<div class="notice">
+ZIPは容量に応じて自動分割します。分割の目安は1ファイルあたり約95MiBです。単独で上限を超えるファイルは分割できず、単独ZIPになります。
+</div>
+
+<div class="actions">
+<button id="zipButton">ZIPを生成する</button>
+</div>
+
+<p class="sub" id="zipStatus"></p>
+</section>
+
+<!-- ⑥ ダウンロード -->
+<section class="section">
+<h2>⑥ ダウンロード</h2>
+<div class="download-list" id="downloadList">
+<p class="sub">ZIP生成後、ここにダウンロードボタンが表示されます。</p>
+</div>
+</section>
 
 </div>
 
-
-<!-- モーダル -->
-
-<div id="helpModal" class="modal">
-
-<div class="modalContent">
-
-<div class="modalHeader">
-<span class="close" id="closeModal">&times;</span>
-<h3>操作説明</h3>
-</div>
-
-<div class="modalBody" id="modalText"></div>
-
-</div>
-
-</div>
-
-<!-- 確率目安表モーダル -->
-<div id="probabilityModal" class="modal">
-
-    <div class="imageModalContent">
-
-        <div class="modalHeader">
-            <span class="close" id="closeProbability">&times;</span>
-            <h3>確率目安表</h3>
-        </div>
-
-        <div class="imageModalBody">
-            <img
-                src="probability-sample.png"
-                alt="最高レア出現率一覧"
-                class="probabilityImage"
-            >
-        </div>
-
-    </div>
-
-</div>
 <script>
+/* =========================
+   基本設定
+========================= */
 
-const modal = document.getElementById("helpModal");
-const modalText = document.getElementById("modalText");
-const closeBtn = document.getElementById("closeModal");
+const DB_NAME = "onroboStandalonePrizeDB";
+const DB_VERSION = 1;
+const ZIP_LIMIT = 95 * 1024 * 1024;
 
-const probabilityModal =
-    document.getElementById("probabilityModal");
+let db;
+let files = [];
+let listeners = [];
+let currentListenerId = null;
+let zipUrls = [];
 
-const probabilityButton =
-    document.getElementById("probabilityButton");
+/* =========================
+   IndexedDB
+========================= */
 
-const closeProbability =
-    document.getElementById("closeProbability");
+function openDB(){
+  return new Promise((resolve,reject)=>{
+    const request = indexedDB.open(DB_NAME,DB_VERSION);
 
-// 操作説明を開く
-async function openHelp(type){
+    request.onupgradeneeded = e=>{
+      const database = e.target.result;
 
-    const res = await fetch("help.json");
-    const data = await res.json();
+      if(!database.objectStoreNames.contains("files")){
+        database.createObjectStore("files",{keyPath:"id"});
+      }
+    };
 
-    modalText.innerHTML = "";
+    request.onsuccess = e=>{
+      db = e.target.result;
+      resolve();
+    };
 
-    data[type].forEach(text=>{
-        const p = document.createElement("p");
-        p.textContent = text;
-        modalText.appendChild(p);
-    });
-
-    modal.style.display = "block";
+    request.onerror = ()=>reject(request.error);
+  });
 }
 
-// 新ガチャ操作説明
-document.getElementById("helpNew").onclick = ()=>{
-    openHelp("newgacha");
-};
+function dbRequest(mode,callback){
+  return new Promise((resolve,reject)=>{
+    const tx = db.transaction("files",mode);
+    const store = tx.objectStore("files");
+    const request = callback(store);
 
-// 旧ガチャ操作説明
-document.getElementById("helpGacha").onclick = ()=>{
-    openHelp("gacha");
-};
+    request.onsuccess = ()=>resolve(request.result);
+    request.onerror = ()=>reject(request.error);
+  });
+}
 
-// 操作説明を閉じる
-closeBtn.onclick = ()=>{
-    modal.style.display = "none";
-};
+function saveFile(record){
+  return dbRequest("readwrite",store=>store.put(record));
+}
 
-// 確率目安表を開く
-probabilityButton.onclick = (e)=>{
-    e.preventDefault();
-    probabilityModal.style.display = "block";
-};
+function deleteFile(id){
+  return dbRequest("readwrite",store=>store.delete(id));
+}
 
-// 確率目安表を閉じる
-closeProbability.onclick = ()=>{
-    probabilityModal.style.display = "none";
-};
+function getAllFiles(){
+  return dbRequest("readonly",store=>store.getAll());
+}
 
-// 背景クリックで閉じる
-window.onclick = (e)=>{
+/* =========================
+   ローカルデータ
+========================= */
 
-    if(e.target === modal){
-        modal.style.display = "none";
+function saveListeners(){
+  localStorage.setItem(
+    "onroboPrizeListeners",
+    JSON.stringify(listeners)
+  );
+}
+
+function loadListeners(){
+  try{
+    listeners = JSON.parse(
+      localStorage.getItem("onroboPrizeListeners") || "[]"
+    );
+  }catch{
+    listeners = [];
+  }
+
+  if(!listeners.length){
+    const first = createListenerData("リスナー1");
+    listeners.push(first);
+  }
+
+  currentListenerId = listeners[0].id;
+  saveListeners();
+}
+
+function createListenerData(name){
+  return {
+    id:crypto.randomUUID(),
+    name,
+    result:"",
+    selections:{},
+    matched:false,
+    generatedAt:null
+  };
+}
+
+function currentListener(){
+  return listeners.find(x=>x.id===currentListenerId);
+}
+
+function saveCurrent(){
+  const listener = currentListener();
+  if(!listener)return;
+
+  listener.result = document.getElementById("resultText").value;
+  saveListeners();
+}
+
+/* =========================
+   リスナー操作
+========================= */
+
+function renderListeners(){
+  const select = document.getElementById("listenerSelect");
+  select.innerHTML = "";
+
+  listeners.forEach(listener=>{
+    const option = document.createElement("option");
+    option.value = listener.id;
+    option.textContent =
+      listener.name +
+      (listener.generatedAt ? " （ZIP生成済み）" : "");
+
+    select.appendChild(option);
+  });
+
+  select.value = currentListenerId;
+  renderCurrentListener();
+}
+
+function renderCurrentListener(){
+  const listener = currentListener();
+  if(!listener)return;
+
+  document.getElementById("resultText").value = listener.result || "";
+
+  document.getElementById("listenerStatus").textContent =
+    "現在の作業対象：" + listener.name;
+
+  renderMatches();
+}
+
+document.getElementById("listenerSelect").addEventListener("change",e=>{
+  saveCurrent();
+  currentListenerId = e.target.value;
+  renderCurrentListener();
+  renderDownloads();
+});
+
+document.getElementById("addListener").addEventListener("click",()=>{
+  const name = prompt("リスナー名を入力してください");
+  if(!name || !name.trim())return;
+
+  const listener = createListenerData(name.trim());
+  listeners.push(listener);
+  currentListenerId = listener.id;
+
+  saveListeners();
+  renderListeners();
+  renderDownloads();
+});
+
+document.getElementById("renameListener").addEventListener("click",()=>{
+  const listener = currentListener();
+  if(!listener)return;
+
+  const name = prompt("新しいリスナー名",listener.name);
+  if(!name || !name.trim())return;
+
+  listener.name = name.trim();
+  saveListeners();
+  renderListeners();
+});
+
+document.getElementById("deleteListener").addEventListener("click",()=>{
+  if(listeners.length<=1){
+    alert("最低1人のリスナーが必要です。");
+    return;
+  }
+
+  const listener = currentListener();
+  if(!confirm(listener.name+" の作業データを削除しますか？"))return;
+
+  listeners = listeners.filter(x=>x.id!==listener.id);
+  currentListenerId = listeners[0].id;
+
+  saveListeners();
+  renderListeners();
+  renderDownloads();
+});
+
+/* =========================
+   ファイル登録
+========================= */
+
+function formatSize(bytes){
+  return (bytes/1024/1024).toFixed(2)+"MB";
+}
+
+document.getElementById("fileInput").addEventListener("change",async e=>{
+  const selected = [...e.target.files];
+  if(!selected.length)return;
+
+  const progress = document.getElementById("uploadProgress");
+  const status = document.getElementById("uploadStatus");
+
+  let done = 0;
+
+  for(const file of selected){
+    const record = {
+      id:crypto.randomUUID(),
+      name:file.name,
+      size:file.size,
+      type:file.type,
+      blob:file
+    };
+
+    try{
+      await saveFile(record);
+    }catch(error){
+      alert(file.name+" の保存に失敗しました。端末の保存容量を確認してください。");
     }
 
-    if(e.target === probabilityModal){
-        probabilityModal.style.display = "none";
+    done++;
+    progress.style.width = (done/selected.length*100)+"%";
+    status.textContent = done+"/"+selected.length+" ファイル処理済み";
+  }
+
+  e.target.value = "";
+  await refreshFiles();
+});
+
+async function refreshFiles(){
+  files = await getAllFiles();
+
+  const total = files.reduce((sum,file)=>sum+file.size,0);
+
+  document.getElementById("fileCount").textContent =
+    files.length+"ファイル";
+
+  document.getElementById("fileSize").textContent =
+    formatSize(total);
+
+  renderFileList();
+  renderMatches();
+}
+
+function renderFileList(){
+  const area = document.getElementById("fileList");
+  area.innerHTML = "";
+
+  files.forEach(file=>{
+    const div = document.createElement("div");
+    div.className = "item";
+
+    const row = document.createElement("div");
+    row.className = "row";
+
+    const info = document.createElement("div");
+    info.className = "grow";
+
+    const title = document.createElement("div");
+    title.className = "item-title";
+    title.textContent = file.name;
+
+    const meta = document.createElement("div");
+    meta.className = "item-meta";
+    meta.textContent = formatSize(file.size);
+
+    info.append(title,meta);
+
+    const del = document.createElement("button");
+    del.className = "danger small";
+    del.textContent = "削除";
+
+    del.onclick = async()=>{
+      if(!confirm(file.name+" を削除しますか？"))return;
+
+      await deleteFile(file.id);
+
+      listeners.forEach(listener=>{
+        Object.values(listener.selections || {}).forEach(ids=>{
+          listener.selections = listener.selections || {};
+        });
+      });
+
+      await refreshFiles();
+      saveListeners();
+    };
+
+    row.append(info,del);
+    div.appendChild(row);
+    area.appendChild(div);
+  });
+}
+
+/* =========================
+   結果テキストの解析
+========================= */
+
+function normalizeName(value){
+  return value
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[「」『』"'"]/g,"")
+    .replace(/\s+/g,"")
+    .trim();
+}
+
+function parseResult(text){
+  const lines = text.split(/\r?\n/);
+  const results = new Map();
+
+  for(let line of lines){
+    line = line.trim();
+    if(!line)continue;
+
+    // ガチャタイトルなどの行は除外
+    if(/^(合計|🌟|【.*】$)/.test(line))continue;
+
+    // 行頭の箇条書き記号を除去
+    line = line.replace(/^[・●○◆◇■□▶▷\-*]+\s*/,"");
+
+    // レアリティ表記を除去
+    line = line.replace(/^(N|R|SR|SSR|SS|LR|UR|MR)\s+/i,"");
+
+    // 数量表記を除去
+    line = line.replace(
+      /\s*[×x＊]\s*[\d,]+(?:個|回|枚|本|点)?\s*$/i,
+      ""
+    );
+
+    line = line.replace(/\s*[\d,]+\s*(?:個|回|枚|本|点)\s*$/,"");
+
+    // 全体を囲む括弧だけ除去
+    line = line.replace(/^【(.+)】$/,"$1");
+    line = line.trim();
+
+    if(!line)continue;
+
+    const key = normalizeName(line);
+    if(!key)continue;
+
+    if(!results.has(key)){
+      results.set(key,{
+        name:line,
+        key,
+        count:1
+      });
+    }else{
+      results.get(key).count++;
+    }
+  }
+
+  return [...results.values()];
+}
+
+/* =========================
+   類似候補判定
+========================= */
+
+function levenshtein(a,b){
+  const matrix = [];
+
+  for(let i=0;i<=b.length;i++){
+    matrix[i]=[i];
+  }
+
+  for(let j=0;j<=a.length;j++){
+    matrix[0][j]=j;
+  }
+
+  for(let i=1;i<=b.length;i++){
+    for(let j=1;j<=a.length;j++){
+      matrix[i][j] =
+        b.charAt(i-1)===a.charAt(j-1)
+          ? matrix[i-1][j-1]
+          : Math.min(
+              matrix[i-1][j-1]+1,
+              matrix[i][j-1]+1,
+              matrix[i-1][j]+1
+            );
+    }
+  }
+
+  return matrix[b.length][a.length];
+}
+
+function findCandidates(prize){
+  const exact = [];
+  const candidates = [];
+
+  for(const file of files){
+    const base = file.name.replace(/\.[^.]+$/,"");
+    const normalized = normalizeName(base);
+
+    if(normalized===prize.key){
+      exact.push(file);
+      continue;
     }
 
-};
+    const contains =
+      normalized.includes(prize.key) ||
+      prize.key.includes(normalized);
+
+    const distance = levenshtein(normalized,prize.key);
+    const similarity =
+      1-distance/Math.max(normalized.length,prize.key.length,1);
+
+    if(contains || similarity>=0.65){
+      candidates.push({
+        file,
+        similarity
+      });
+    }
+  }
+
+  candidates.sort((a,b)=>b.similarity-a.similarity);
+
+  return {
+    exact,
+    candidates:candidates.slice(0,8)
+  };
+}
+
+/* =========================
+   照合処理
+========================= */
+
+document.getElementById("resultText").addEventListener("input",()=>{
+  saveCurrent();
+});
+
+document.getElementById("clearResult").addEventListener("click",()=>{
+  if(!confirm("結果テキストをクリアしますか？"))return;
+
+  const listener = currentListener();
+  listener.result = "";
+  listener.selections = {};
+  listener.matched = false;
+
+  document.getElementById("resultText").value = "";
+  saveListeners();
+  renderMatches();
+});
+
+document.getElementById("matchButton").addEventListener("click",()=>{
+  const listener = currentListener();
+  if(!listener)return;
+
+  listener.result = document.getElementById("resultText").value;
+  listener.selections = {};
+  listener.matched = true;
+
+  const prizes = parseResult(listener.result);
+
+  prizes.forEach(prize=>{
+    const result = findCandidates(prize);
+
+    // 完全一致が1つだけの場合のみ自動選択
+    if(result.exact.length===1){
+      listener.selections[prize.key]=[result.exact[0].id];
+    }else{
+      listener.selections[prize.key]=[];
+    }
+  });
+
+  saveListeners();
+  renderMatches();
+});
+
+function renderMatches(){
+  const listener = currentListener();
+  const area = document.getElementById("matchList");
+  const summary = document.getElementById("matchSummary");
+
+  area.innerHTML = "";
+
+  if(!listener || !listener.matched){
+    summary.textContent = "結果を照合すると、ここに表示されます。";
+    return;
+  }
+
+  const prizes = parseResult(listener.result);
+
+  let exactCount=0;
+  let candidateCount=0;
+  let missingCount=0;
+
+  prizes.forEach(prize=>{
+    const result = findCandidates(prize);
+    const selected = listener.selections[prize.key] || [];
+
+    const div = document.createElement("div");
+    div.className = "item";
+
+    let statusText;
+    let statusClass;
+
+    if(result.exact.length===1){
+      statusText="完全一致";
+      statusClass="exact";
+      exactCount++;
+    }else if(result.exact.length>1 || result.candidates.length){
+      statusText="候補あり・要確認";
+      statusClass="candidate";
+      candidateCount++;
+    }else{
+      statusText="未発見";
+      statusClass="missing";
+      missingCount++;
+    }
+
+    const badge = document.createElement("span");
+    badge.className="status "+statusClass;
+    badge.textContent=statusText;
+
+    const title=document.createElement("div");
+    title.className="item-title";
+    title.textContent=prize.name;
+
+    const options=document.createElement("div");
+    options.className="match-options";
+
+    const allCandidates=[
+      ...result.exact.map(file=>({file,exact:true})),
+      ...result.candidates.map(item=>({...item,exact:false}))
+    ];
+
+    if(allCandidates.length){
+      allCandidates.forEach(item=>{
+        const label=document.createElement("label");
+        const checkbox=document.createElement("input");
+
+        checkbox.type="checkbox";
+        checkbox.checked=selected.includes(item.file.id);
+
+        checkbox.onchange=()=>{
+          const current=listener.selections[prize.key] || [];
+
+          if(checkbox.checked){
+            if(!current.includes(item.file.id)){
+              current.push(item.file.id);
+            }
+          }else{
+            const index=current.indexOf(item.file.id);
+            if(index>=0)current.splice(index,1);
+          }
+
+          listener.selections[prize.key]=current;
+          saveListeners();
+          updateMatchSummary();
+        };
+
+        const text=document.createElement("span");
+        text.textContent=
+          item.file.name+
+          (item.exact ? " （完全一致）" : " （候補）");
+
+        label.append(checkbox,text);
+        options.appendChild(label);
+      });
+    }else{
+      const none=document.createElement("p");
+      none.className="sub";
+      none.textContent="一致するファイルがありません。";
+      options.appendChild(none);
+    }
+
+    div.append(badge,title,options);
+    area.appendChild(div);
+  });
+
+  summary.textContent =
+    "景品 "+prizes.length+"種類 / 完全一致 "+exactCount+
+    "件 / 候補 "+candidateCount+"件 / 未発見 "+missingCount+"件";
+}
+
+function updateMatchSummary(){
+  // 手動選択変更後も保存済みデータを維持
+  saveListeners();
+}
+
+/* =========================
+   ZIP生成
+========================= */
+
+function getSelectedFiles(){
+  const listener=currentListener();
+  const ids=new Set();
+
+  Object.values(listener.selections || {}).forEach(list=>{
+    list.forEach(id=>ids.add(id));
+  });
+
+  return files.filter(file=>ids.has(file.id));
+}
+
+function makeBatches(selected){
+  const batches=[];
+  let current=[];
+  let currentSize=0;
+
+  for(const file of selected){
+    if(current.length && currentSize+file.size>ZIP_LIMIT){
+      batches.push(current);
+      current=[];
+      currentSize=0;
+    }
+
+    // 単独で上限を超えるファイルは単独バッチ
+    if(file.size>ZIP_LIMIT){
+      if(current.length){
+        batches.push(current);
+        current=[];
+        currentSize=0;
+      }
+
+      batches.push([file]);
+      continue;
+    }
+
+    current.push(file);
+    currentSize+=file.size;
+  }
+
+  if(current.length)batches.push(current);
+
+  return batches;
+}
+
+document.getElementById("zipButton").addEventListener("click",async()=>{
+  const listener=currentListener();
+  if(!listener)return;
+
+  if(!window.JSZip){
+    alert("ZIP作成ライブラリを読み込めませんでした。通信環境を確認してください。");
+    return;
+  }
+
+  const selected=getSelectedFiles();
+
+  if(!selected.length){
+    alert("ZIPに含めるファイルが選択されていません。");
+    return;
+  }
+
+  const batches=makeBatches(selected);
+
+  if(!confirm(
+    selected.length+"ファイルを"+
+    batches.length+"個のZIPにまとめます。よろしいですか？"
+  ))return;
+
+  const button=document.getElementById("zipButton");
+  const status=document.getElementById("zipStatus");
+  const downloadArea=document.getElementById("downloadList");
+
+  button.disabled=true;
+  status.textContent="ZIPを生成しています...";
+  downloadArea.innerHTML="";
+
+  clearZipUrls();
+
+  try{
+    for(let i=0;i<batches.length;i++){
+      const zip=new JSZip();
+
+      for(const file of batches[i]){
+        zip.file(file.name,file.blob);
+      }
+
+      status.textContent=
+        "ZIP生成中 "+(i+1)+"/"+batches.length;
+
+      const blob=await zip.generateAsync({
+        type:"blob",
+        compression:"STORE"
+      });
+
+      const url=URL.createObjectURL(blob);
+      zipUrls.push(url);
+
+      const name=
+        safeFileName(listener.name)+
+        "_景品_"+(i+1)+".zip";
+
+      addDownloadButton(name,url,blob.size);
+    }
+
+    listener.generatedAt=new Date().toISOString();
+    saveListeners();
+    renderListeners();
+
+    status.textContent="ZIP生成完了！";
+  }catch(error){
+    console.error(error);
+    status.textContent="ZIP生成に失敗しました。";
+    alert("ZIPの生成に失敗しました。端末の空き容量やメモリを確認してください。");
+  }finally{
+    button.disabled=false;
+  }
+});
+
+function safeFileName(name){
+  return name.replace(/[\\/:*?"<>|]/g,"_");
+}
+
+function addDownloadButton(name,url,size){
+  const div=document.createElement("div");
+  div.className="item";
+
+  const row=document.createElement("div");
+  row.className="row";
+
+  const info=document.createElement("div");
+  info.className="grow";
+
+  const title=document.createElement("div");
+  title.className="item-title";
+  title.textContent=name;
+
+  const meta=document.createElement("div");
+  meta.className="item-meta";
+  meta.textContent=formatSize(size);
+
+  info.append(title,meta);
+
+  const link=document.createElement("a");
+  link.href=url;
+  link.download=name;
+  link.className="button";
+  link.textContent="ダウンロード";
+  link.style.textDecoration="none";
+  link.style.whiteSpace="nowrap";
+
+  row.append(info,link);
+  div.appendChild(row);
+  document.getElementById("downloadList").appendChild(div);
+}
+
+function renderDownloads(){
+  clearZipUrls();
+
+  document.getElementById("downloadList").innerHTML =
+    '<p class="sub">このリスナーのZIPはまだ生成されていません。必要に応じて再生成してください。</p>';
+}
+
+function clearZipUrls(){
+  zipUrls.forEach(url=>URL.revokeObjectURL(url));
+  zipUrls=[];
+}
+
+/* =========================
+   起動
+========================= */
+
+async function init(){
+  try{
+    await openDB();
+    loadListeners();
+    await refreshFiles();
+    renderListeners();
+  }catch(error){
+    console.error(error);
+    alert("データベースを開けませんでした。ブラウザの設定を確認してください。");
+  }
+}
+
+window.addEventListener("beforeunload",()=>{
+  clearZipUrls();
+});
+
+init();
+
 </script>
-
 </body>
 </html>
