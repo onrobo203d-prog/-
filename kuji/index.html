@@ -218,7 +218,6 @@ body{padding:10px}
       </div>
     </div>
 
-    <!-- ③ ファイル管理 -->
     <div class="card">
       <div class="row">
         <h2 class="grow">③ ファイル管理</h2>
@@ -250,7 +249,6 @@ body{padding:10px}
       <div id="fileList" class="file-grid"></div>
     </div>
 
-    <!-- ④ リスナーごとのガチャ結果 -->
     <div class="card" id="individualPanel">
       <div class="row">
         <h2 class="grow">④ リスナーごとのガチャ結果</h2>
@@ -264,34 +262,15 @@ body{padding:10px}
       <div id="participantResults" style="margin-top:12px"></div>
     </div>
 
-    <!-- ④ 全員に配布する景品 -->
+
+
     <div class="card hidden" id="bulkPanel">
       <h2>④ 全員に配布する景品</h2>
       <p class="sub">選択した景品を、参加者全員に同じ内容で配布します。</p>
       <div id="bulkFileChoices" class="list"></div>
     </div>
 
-      <div class="row">
-        <input id="prizeFiles" type="file" multiple class="grow">
-        <button class="danger small-btn" id="resetProjectFiles">景品全リセット</button>
-      </div>
 
-      <div class="progress"><div id="uploadProgress"></div></div>
-      <div class="sub" id="uploadStatus">登録した景品ファイルは、この企画内で共通利用します。</div>
-
-      <div class="row" style="margin-top:14px">
-        <div class="field">
-          <label>景品名称一覧（一括登録・1行に1つ）</label>
-          <textarea id="prizeNameBulk" rows="3" placeholder="景品A&#10;景品B&#10;景品C"></textarea>
-        </div>
-        <div class="footer-actions">
-          <button class="secondary small-btn" id="savePrizeNames">名称一覧を保存</button>
-          <button class="secondary small-btn" id="clearPrizeNames">一覧をクリア</button>
-        </div>
-      </div>
-
-      <div id="fileList" class="file-grid"></div>
-    </div>
 
     <div class="card">
       <h2>⑤ 配布実行</h2>
@@ -2122,10 +2101,6 @@ async function sendOne(listener,p,units,message,username,retries){
       attachments=null;
     }
   }
-}
-
-function safeFileName(s){
-  return String(s).replace(/[\\/:*?"<>|]/g,'_');
 }
 
 /* =========================
